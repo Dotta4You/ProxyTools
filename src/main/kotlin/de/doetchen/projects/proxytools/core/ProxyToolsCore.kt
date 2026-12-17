@@ -1,10 +1,13 @@
 package de.doetchen.projects.proxytools.core
 
+import de.doetchen.projects.proxytools.api.ProxyToolsProvider
 import de.doetchen.projects.proxytools.core.chat.AnnouncementService
 import de.doetchen.projects.proxytools.core.chat.MessageService
 import de.doetchen.projects.proxytools.core.chat.TeamAlertService
-import de.doetchen.projects.proxytools.core.command.CommandHandler
+import de.doetchen.projects.proxytools.core.command.ProxyCommands
 import de.doetchen.projects.proxytools.core.command.InfoCommandService
+import de.doetchen.projects.proxytools.core.command.ServerCommandService
+import de.doetchen.projects.proxytools.core.config.ConfigFiles
 import de.doetchen.projects.proxytools.core.config.ConfigMigrator
 import de.doetchen.projects.proxytools.core.config.ConfigValidator
 import de.doetchen.projects.proxytools.core.config.YamlConfig
@@ -14,19 +17,29 @@ import de.doetchen.projects.proxytools.core.motd.FaviconCache
 import de.doetchen.projects.proxytools.core.motd.MotdService
 import de.doetchen.projects.proxytools.core.player.HubService
 import de.doetchen.projects.proxytools.core.player.LastServerService
+import de.doetchen.projects.proxytools.core.player.SeenService
 import de.doetchen.projects.proxytools.core.player.SlotService
+import de.doetchen.projects.proxytools.core.player.VanishService
+import de.doetchen.projects.proxytools.core.player.WelcomeService
 import de.doetchen.projects.proxytools.core.storage.PlayerDataService
 import de.doetchen.projects.proxytools.core.storage.StorageFactory
 import de.doetchen.projects.proxytools.core.text.Text
 import de.doetchen.projects.proxytools.core.update.ReleaseSource
 import de.doetchen.projects.proxytools.core.update.UpdateService
+import de.doetchen.projects.proxytools.core.webhook.DiscordHttpSender
+import de.doetchen.projects.proxytools.core.webhook.WebhookSender
+import de.doetchen.projects.proxytools.core.webhook.WebhookService
 import java.nio.file.Files
 
-internal class ProxyToolsCore(val platform: Platform, releases: ReleaseSource) {
+internal class ProxyToolsCore(
+    val platform: Platform,
+    releases: ReleaseSource,
+    webhookSender: WebhookSender = DiscordHttpSender,
+) {
     private val layout = DataLayout(platform.dataFolder).also { it.prepare(platform::info, platform::warn) }
 
     @Volatile
-    var config: YamlConfig = run { migrateConfig(); loadOrDefaults("config.yml") }
+    var config: YamlConfig = run { migrateConfig(); loadConfigOrDefaults() }
         private set
 
     @Volatile
@@ -54,9 +67,15 @@ internal class ProxyToolsCore(val platform: Platform, releases: ReleaseSource) {
     val lastServers = LastServerService(this)
     val teamAlerts = TeamAlertService(this)
     val infoCommands = InfoCommandService(this)
+    val serverCommands = ServerCommandService(this)
+    val seen = SeenService(this)
+    val vanish = VanishService(this)
+    val welcome = WelcomeService(this)
+    val webhooks = WebhookService(this, webhookSender)
+    private val api = CoreApi(this)
     val updates = UpdateService(this, releases)
     val favicons = FaviconCache(layout.icons, platform::warn, platform::now)
-    val commands = CommandHandler(this)
+    val commands = ProxyCommands(this)
 
     init {
         try {
@@ -70,6 +89,7 @@ internal class ProxyToolsCore(val platform: Platform, releases: ReleaseSource) {
             guarded("Could not start the announcements") { announcements.restart() }
             updates.restart()
             logStartupBanner()
+            ProxyToolsProvider.register(api)
         } catch (e: Exception) {
             shutdown()
             throw e
@@ -80,7 +100,7 @@ internal class ProxyToolsCore(val platform: Platform, releases: ReleaseSource) {
         val previous = Triple(config, language, messages)
         return try {
             migrateConfig()
-            val newConfig = YamlConfig.load(platform.dataFolder, "config.yml")
+            val newConfig = ConfigFiles.load(platform.dataFolder)
             val newLanguage = resolveLanguageCode(newConfig)
             val newMessages = loadLanguageFile(newLanguage)
             config = newConfig
@@ -91,6 +111,7 @@ internal class ProxyToolsCore(val platform: Platform, releases: ReleaseSource) {
             announcements.restart()
             updates.restart()
             infoCommands.warnIfChanged()
+            serverCommands.warnIfChanged()
             if (StorageFactory.signature(newConfig) != storageSignature) {
                 platform.warn("The storage settings changed, restart the proxy to apply them.")
             }
@@ -106,6 +127,9 @@ internal class ProxyToolsCore(val platform: Platform, releases: ReleaseSource) {
         }
     }
 
+    fun reply(actor: CommandActor, key: String, vararg placeholders: Pair<String, String>) =
+        actor.sendMessage(message(key, *placeholders))
+
     fun message(key: String, vararg placeholders: Pair<String, String>): String {
         val raw = messages.string("messages.$key", "&cMissing message: $key")
         val prefix = messages.string("prefix")
@@ -120,7 +144,12 @@ internal class ProxyToolsCore(val platform: Platform, releases: ReleaseSource) {
         "storage_type" to { playerData.storageName.substringBefore(" (") },
     )
 
+    val metricModuleCharts: Map<String, () -> Map<String, Int>> = mapOf(
+        "enabled_modules" to ::enabledModules,
+    )
+
     fun shutdown() {
+        ProxyToolsProvider.unregister(api)
         announcements.stop()
         updates.stop()
         maintenance.stop()
@@ -133,10 +162,13 @@ internal class ProxyToolsCore(val platform: Platform, releases: ReleaseSource) {
     fun playerJoined(player: PlatformPlayer) {
         maintenance.notifyBypass(player)
         updates.notifyAdmin(player)
+        vanish.remind(player)
+        welcome.greet(player, firstJoin = seen.joined(player))
     }
 
     fun playerLeft(player: PlatformPlayer) {
         teamAlerts.left(player)
+        seen.left(player)
         playerData.release(player.uniqueId)
         privateMessages.forget(player.uniqueId)
     }
@@ -153,6 +185,22 @@ internal class ProxyToolsCore(val platform: Platform, releases: ReleaseSource) {
         platform.onlinePlayers.filter { it.hasPermission(Permissions.TEAMCHAT) }.forEach { it.sendMessage(formatted) }
         platform.info(Text.strip(formatted))
     }
+
+    private fun enabledModules(): Map<String, Int> = listOf(
+        "motd" to config.boolean("motd.enabled", true),
+        "hub" to hub.enabled,
+        "private-messages" to privateMessages.enabled,
+        "team-chat" to config.boolean("teamchat.enabled", true),
+        "announcements" to config.boolean("announcements.enabled"),
+        "slots" to slots.enabled,
+        "remember-last-server" to lastServers.enabled,
+        "seen" to seen.enabled,
+        "welcome" to welcome.enabled,
+        "discord-webhook" to webhooks.enabled,
+        "info-commands" to infoCommands.definitions().isNotEmpty(),
+        "server-commands" to serverCommands.definitions().isNotEmpty(),
+        "update-checker" to updates.enabled,
+    ).filter { it.second }.associate { it.first to 1 }
 
     private object Ansi {
         const val RESET = "\u001B[0m"
@@ -187,10 +235,10 @@ internal class ProxyToolsCore(val platform: Platform, releases: ReleaseSource) {
     }
 
     private fun validate(config: YamlConfig) {
-        ConfigValidator.check(config).forEach { platform.warn("config.yml: $it") }
+        ConfigValidator.check(config).forEach { platform.warn("${ConfigFiles.fileOf(it)}: $it") }
         commands.specs().flatMap { listOf(it.name) + it.aliases }.groupingBy { it }.eachCount()
             .filterValues { it > 1 }.keys
-            .forEach { platform.warn("config.yml: the command /$it is defined more than once, the later definition wins") }
+            .forEach { platform.warn("Config: the command /$it is defined more than once, the later definition wins") }
     }
 
     private fun warnAboutMissingServers() {
@@ -209,8 +257,8 @@ internal class ProxyToolsCore(val platform: Platform, releases: ReleaseSource) {
         platform.info("data/players.yml holds ${playerData.size} players. Consider storage.type: h2 in the config for faster saving.")
     }
 
-    private fun migrateConfig() = guarded("Could not migrate config.yml, loading it as-is") {
-        ConfigMigrator.migrateInPlace(layout.config)
+    private fun migrateConfig() = guarded("Could not migrate the config files, loading them as-is") {
+        ConfigMigrator.migrate(platform.dataFolder)
     }
 
     private inline fun guarded(failureText: String, block: () -> Unit) {
@@ -221,11 +269,8 @@ internal class ProxyToolsCore(val platform: Platform, releases: ReleaseSource) {
         }
     }
 
-    private fun loadOrDefaults(name: String): YamlConfig = try {
-        YamlConfig.load(platform.dataFolder, name)
-    } catch (e: Exception) {
-        platform.warn("$name is not valid, the built-in defaults are used until you fix it: ${e.message}")
-        YamlConfig.bundled(name)
+    private fun loadConfigOrDefaults(): YamlConfig = ConfigFiles.load(platform.dataFolder) { file, cause ->
+        platform.warn("$file is not valid, the built-in defaults are used until you fix it: ${cause.message}")
     }
 
     private fun resolveLanguageCode(config: YamlConfig): String {

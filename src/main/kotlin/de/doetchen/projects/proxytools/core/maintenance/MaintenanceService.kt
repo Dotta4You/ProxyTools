@@ -5,6 +5,7 @@ import de.doetchen.projects.proxytools.core.PlatformPlayer
 import de.doetchen.projects.proxytools.core.ProxyToolsCore
 import de.doetchen.projects.proxytools.core.ScheduledTask
 import de.doetchen.projects.proxytools.core.text.DurationText
+import de.doetchen.projects.proxytools.core.webhook.WebhookEvent
 import java.util.concurrent.CopyOnWriteArrayList
 
 internal sealed class ToggleResult {
@@ -62,6 +63,7 @@ internal class MaintenanceService(private val core: ProxyToolsCore) {
             cancel(endTasks)
             core.store.stopMaintenance()
         }
+        announce(if (value) "webhook-maintenance-on" else "webhook-maintenance-off", "reason" to core.webhooks.reasonText(reason))
         return ToggleResult.Changed(if (value) kickIfConfigured() else 0)
     }
 
@@ -71,6 +73,11 @@ internal class MaintenanceService(private val core: ProxyToolsCore) {
         if (core.store.maintenanceUntil != null) return TimerResult.AlreadyRunning
         cancel(startTasks)
         core.store.startMaintenance(reason, core.platform.now() + durationMillis)
+        announce(
+            "webhook-maintenance-timed",
+            "duration" to DurationText.format(durationMillis / 1000),
+            "reason" to core.webhooks.reasonText(reason),
+        )
         val kicked = kickIfConfigured()
         armEndTimer()
         return TimerResult.Started(kicked)
@@ -108,6 +115,16 @@ internal class MaintenanceService(private val core: ProxyToolsCore) {
         return core.message("duration-remaining", "time" to DurationText.format(secondsUntil(until)))
     }
 
+    fun remainingText(): String {
+        val until = core.store.maintenanceUntil
+        return if (until == null || !enabled) "" else DurationText.format(secondsUntil(until))
+    }
+
+    fun startsInText(): String {
+        val start = core.store.scheduledStart
+        return if (start == null || enabled) "" else DurationText.format(secondsUntil(start))
+    }
+
     fun reasonSuffix(): String = reasonText("", "reason-suffix")
 
     private fun reasonText(separator: String, key: String): String =
@@ -127,6 +144,12 @@ internal class MaintenanceService(private val core: ProxyToolsCore) {
         if (core.store.scheduledStart != null) return ScheduleResult.AlreadyScheduled
         core.store.setSchedule(core.platform.now() + delayMillis, durationMillis, reason)
         armStartTimer()
+        announce(
+            "webhook-maintenance-scheduled",
+            "delay" to DurationText.format(delayMillis / 1000),
+            "duration" to DurationText.format(durationMillis / 1000),
+            "reason" to core.webhooks.reasonText(reason),
+        )
         return ScheduleResult.Scheduled
     }
 
@@ -134,6 +157,7 @@ internal class MaintenanceService(private val core: ProxyToolsCore) {
     fun cancelSchedule(): Boolean {
         if (core.store.scheduledStart == null) return false
         clearSchedule()
+        announce("webhook-maintenance-cancelled")
         return true
     }
 
@@ -174,6 +198,9 @@ internal class MaintenanceService(private val core: ProxyToolsCore) {
         cancel(endTasks)
         cancel(startTasks)
     }
+
+    private fun announce(messageKey: String, vararg placeholders: Pair<String, String>) =
+        core.webhooks.send(WebhookEvent.MAINTENANCE, messageKey, *placeholders)
 
     private fun secondsUntil(targetMillis: Long) = ((targetMillis - core.platform.now()) / 1000).coerceAtLeast(0)
 
@@ -225,6 +252,7 @@ internal class MaintenanceService(private val core: ProxyToolsCore) {
         if (!enabled) return
         core.store.stopMaintenance()
         core.broadcast(core.message("timer-ended"))
+        announce("webhook-maintenance-ended")
     }
 
     private fun broadcastScheduleWarning(secondsLeft: Long) {

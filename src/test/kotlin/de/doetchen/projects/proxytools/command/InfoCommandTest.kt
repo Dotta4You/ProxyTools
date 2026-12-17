@@ -70,7 +70,7 @@ internal class InfoCommandTest : CoreTestBase() {
 
     @Test
     fun `the example in the bundled config works when enabled as described`() {
-        val lines = javaClass.getResourceAsStream("/config.yml")!!.reader().readText().lines()
+        val lines = javaClass.getResourceAsStream("/modules/chat.yml")!!.reader().readText().lines()
         val start = lines.indexOfFirst { it.startsWith("# info-commands:") }
         val example = lines.drop(start).takeWhile { it.startsWith("#") }.map { it.removePrefix("# ") }
         val enabled = (lines.take(start) + example + lines.drop(start + example.size).filterNot { it == "info-commands: {}" })

@@ -13,8 +13,6 @@ internal class InfoCommand(
 internal class InfoCommandParse(val commands: List<InfoCommand>, val problems: List<String>)
 
 internal object InfoCommandParser {
-    private val VALID_NAME = Regex("[a-z0-9_-]+")
-
     fun parse(raw: Any?): InfoCommandParse {
         val commands = mutableListOf<InfoCommand>()
         val problems = mutableListOf<String>()
@@ -28,20 +26,17 @@ internal object InfoCommandParser {
                 else -> text.toString()
             }
             when {
-                !VALID_NAME.matches(name) -> problems += "info-commands.$label is skipped, names may only contain a-z, 0-9, _ and -."
+                !CommandNames.isValid(name) -> problems += "info-commands.$label is skipped, names may only contain a-z, 0-9, _ and -."
                 data == null || text == null -> problems += "info-commands.$label is skipped, it needs a text."
                 else -> {
                     val url = data["url"]?.toString()
                     if (url != null && !isWebUrl(url)) {
                         problems += "info-commands.$label.url must start with http:// or https://, the link is ignored."
                     }
-                    val aliases = (data["aliases"] as? List<*>).orEmpty().map { it.toString().lowercase() }
-                    aliases.filterNot(VALID_NAME::matches).forEach {
-                        problems += "info-commands.$label has the invalid alias '$it', it is ignored."
-                    }
+                    val aliases = CommandNames.aliases(data["aliases"], "info-commands.$label", problems)
                     commands += InfoCommand(
                         name = name,
-                        aliases = aliases.filter(VALID_NAME::matches),
+                        aliases = aliases,
                         text = text,
                         url = url?.takeIf(::isWebUrl),
                         permission = data["permission"]?.toString()?.takeIf { it.isNotBlank() },

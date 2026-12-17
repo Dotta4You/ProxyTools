@@ -5,10 +5,12 @@ import de.doetchen.projects.proxytools.core.Platform
 import de.doetchen.projects.proxytools.core.PlatformPlayer
 import de.doetchen.projects.proxytools.core.ProxyToolsCore
 import de.doetchen.projects.proxytools.core.ScheduledTask
+import de.doetchen.projects.proxytools.core.TitleTiming
 import de.doetchen.projects.proxytools.core.command.CommandSpec
 import de.doetchen.projects.proxytools.core.motd.FaviconConverter
 import de.doetchen.projects.proxytools.core.motd.MotdService
 import de.doetchen.projects.proxytools.core.update.GitHubReleases
+import net.md_5.bungee.api.ChatMessageType
 import net.md_5.bungee.api.CommandSender
 import net.md_5.bungee.api.Favicon
 import net.md_5.bungee.api.ProxyServer
@@ -29,6 +31,7 @@ import net.md_5.bungee.api.plugin.Plugin
 import net.md_5.bungee.api.plugin.TabExecutor
 import net.md_5.bungee.event.EventHandler
 import org.bstats.bungeecord.Metrics
+import org.bstats.charts.AdvancedPie
 import org.bstats.charts.SimplePie
 import java.io.ByteArrayInputStream
 import java.nio.file.Path
@@ -50,6 +53,7 @@ class ProxyToolsBungee : Plugin() {
             if (core.metricsEnabled) {
                 val metrics = Metrics(this, BSTATS_PLUGIN_ID)
                 core.metricCharts.forEach { (id, value) -> metrics.addCustomChart(SimplePie(id, value)) }
+                core.metricModuleCharts.forEach { (id, value) -> metrics.addCustomChart(AdvancedPie(id, value)) }
             }
         } catch (e: Exception) {
             logger.severe("ProxyTools failed to start, disabling: ${e.message}")
@@ -86,6 +90,8 @@ private class BungeePlatform(private val plugin: Plugin) : Platform {
 
     override fun findPlayer(name: String): PlatformPlayer? = ProxyServer.getInstance().getPlayer(name)?.let(::BungeePlayer)
     override fun findPlayer(id: UUID): PlatformPlayer? = ProxyServer.getInstance().getPlayer(id)?.let(::BungeePlayer)
+    override val serverNames: Collection<String> get() = ProxyServer.getInstance().servers.keys.toList()
+
     override fun hasServer(name: String) = ProxyServer.getInstance().getServerInfo(name) != null
     override fun playerCount(serverName: String) = ProxyServer.getInstance().getServerInfo(serverName)?.players?.size ?: 0
 
@@ -103,10 +109,24 @@ private class BungeePlatform(private val plugin: Plugin) : Platform {
 private class BungeePlayer(private val player: ProxiedPlayer) : PlatformPlayer {
     override val uniqueId: UUID get() = player.uniqueId
     override val name: String get() = player.name
+    override val serverName: String? get() = player.server?.info?.name
 
     override fun hasPermission(permission: String) = player.hasPermission(permission)
     override fun disconnect(message: String) = player.disconnect(*legacy(message))
     override fun sendMessage(message: String, openUrl: String?) = player.sendMessage(*legacy(message, openUrl))
+
+    override fun sendTitle(title: String, subtitle: String, timing: TitleTiming) {
+        val packet = ProxyServer.getInstance().createTitle()
+            .title(*legacy(title.ifEmpty { " " }))
+            .subTitle(*legacy(subtitle.ifEmpty { " " }))
+            .fadeIn(timing.fadeInTicks)
+            .stay(timing.stayTicks)
+            .fadeOut(timing.fadeOutTicks)
+        player.sendTitle(packet)
+    }
+
+    @Suppress("DEPRECATION")
+    override fun sendActionBar(message: String) = player.sendMessage(ChatMessageType.ACTION_BAR, *legacy(message))
 
     override fun redirectTo(serverName: String): Boolean {
         val target = ProxyServer.getInstance().getServerInfo(serverName) ?: return false

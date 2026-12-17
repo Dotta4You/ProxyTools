@@ -1,0 +1,5 @@
+discord-webhook: # posts events to a Discord channel
+  enabled: false
+  url: "" # https://discord.com/api/webhooks/..., keep it secret
+  username: ProxyTools
+  events: [maintenance, update] # maintenance = on, off, timer and schedule, update = new version

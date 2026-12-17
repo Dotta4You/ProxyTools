@@ -1,5 +1,6 @@
 package de.doetchen.projects.proxytools.config
 
+import de.doetchen.projects.proxytools.core.config.ConfigFiles
 import de.doetchen.projects.proxytools.core.config.ConfigValidator
 import de.doetchen.projects.proxytools.core.config.YamlConfig
 import de.doetchen.projects.proxytools.testing.CoreTestBase
@@ -11,7 +12,7 @@ import kotlin.test.assertTrue
 internal class ConfigValidatorTest : CoreTestBase() {
     @Test
     fun `the bundled config is valid`() {
-        assertEquals(emptyList(), ConfigValidator.check(YamlConfig.bundled("config.yml")))
+        assertEquals(emptyList(), ConfigValidator.check(ConfigFiles.bundled()))
     }
 
     @Test

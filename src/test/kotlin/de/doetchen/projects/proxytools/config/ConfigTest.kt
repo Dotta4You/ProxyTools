@@ -18,10 +18,42 @@ internal class ConfigTest : CoreTestBase() {
     }
 
     @Test
+    fun `every module gets its own file and the general file stays small`() {
+        core()
+        listOf("motd", "network", "chat", "welcome", "discord-webhook").forEach {
+            assertTrue(Files.exists(folder.resolve("modules/$it.yml")), it)
+        }
+        assertFalse(Files.readString(folder.resolve("config.yml")).contains("\nmotd:"))
+    }
+
+    @Test
+    fun `a module file that was deleted is created again on reload`() {
+        val core = core()
+        Files.delete(folder.resolve("modules/chat.yml"))
+        assertTrue(core.reload())
+        assertTrue(Files.exists(folder.resolve("modules/chat.yml")))
+    }
+
+    @Test
+    fun `settings in a module file are read and a broken module only loses its own settings`() {
+        Files.createDirectories(folder.resolve("modules"))
+        Files.writeString(folder.resolve("modules/network.yml"), "slots:\n  enabled: true\n  max-players: 7\n  reserved: 1\n")
+        Files.writeString(folder.resolve("modules/chat.yml"), "msg: [unclosed")
+
+        val core = core()
+
+        assertEquals(7, core.config.int("slots.max-players"))
+        assertTrue(core.config.boolean("teamchat.enabled"), "the broken file falls back to its defaults")
+        assertTrue(core.config.mapList("motd.entries").isNotEmpty())
+        assertEquals(1, platform.warnings.size, platform.warnings.toString())
+        assertTrue(platform.warnings.single().startsWith("modules/chat.yml is not valid"))
+    }
+
+    @Test
     fun `missing keys fall back to bundled defaults`() {
         val core = core("motd:\n  max-players: 42\n")
         assertEquals(42, core.config.int("motd.max-players"))
-        assertTrue(core.config.mapList("maintenance.motd.entries").isNotEmpty())
+        assertTrue(core.config.mapList("maintenance-motd.entries").isNotEmpty())
     }
 
     @Test
@@ -71,7 +103,7 @@ internal class ConfigTest : CoreTestBase() {
     @Test
     fun `invalid settings are logged at startup and on reload`() {
         core("motd:\n  mode: shuffle\n")
-        assertTrue(platform.warnings.any { it.startsWith("config.yml: motd.mode") })
+        assertTrue(platform.warnings.any { it.startsWith("modules/motd.yml: motd.mode") })
 
         platform.warnings.clear()
         val core = core("language: en\n")

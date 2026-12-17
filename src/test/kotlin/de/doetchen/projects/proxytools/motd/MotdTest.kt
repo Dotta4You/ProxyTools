@@ -139,10 +139,41 @@ internal class MotdTest : CoreTestBase() {
     fun `motd placeholder reason is filled during maintenance`() {
         Files.writeString(
             folder.resolve("config.yml"),
-            "maintenance:\n  motd:\n    entries:\n      - line1: 'Closed: %reason%'\n",
+            "maintenance-motd:\n  entries:\n    - line1: 'Closed: %reason%'\n",
         )
         val core = core()
         core.maintenance.setEnabled(true, "Upgrade")
         assertEquals("Closed: Upgrade", core.motd.build(0, 10)!!.description)
+    }
+
+    @Test
+    fun `server counts and a custom version text are available in the normal motd`() {
+        platform.serverPlayers["lobby"] = 4
+        val core = core(
+            "motd:\n  version-text: '&6Join 1.21'\n  entries:\n" +
+                "    - line1: 'L %online_lobby% S %online_survival% [%countdown%|%starts_in%]'\n",
+        )
+
+        val normal = core.motd.build(9, 100)!!
+
+        assertEquals("L 4 S 0 [|]", normal.description)
+        assertEquals("§6Join 1.21", normal.versionName)
+    }
+
+    @Test
+    fun `the maintenance countdown and the time until a scheduled maintenance are shown`() {
+        val core = core(
+            "motd:\n  entries:\n    - line1: 'Soon in %starts_in%'\n" +
+                "maintenance-motd:\n  entries:\n    - line1: 'Back in %countdown%'\n",
+        )
+        core.maintenance.scheduleStart(600_000, 90_000)
+        assertEquals("Soon in 10m", core.motd.build(0, 10)!!.description)
+
+        core.maintenance.cancelSchedule()
+        core.maintenance.enableFor(90_000)
+        assertEquals("Back in 1m 30s", core.motd.build(0, 10)!!.description)
+
+        platform.advance(30_000)
+        assertEquals("Back in 1m", core.motd.build(0, 10)!!.description)
     }
 }

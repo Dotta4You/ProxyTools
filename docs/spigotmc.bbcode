@@ -15,6 +15,12 @@ ProxyTools bundles the everyday tools of a Minecraft network into one lightweigh
 [*][B]Slot Reservation:[/B] Own player limit with reserved slots for "VIPs"
 [*][B]Remember Last Server:[/B] Players rejoin where they left off
 [*][B]Own Info Commands:[/B] Create /discord, /vote & co. directly in the config
+[*][B]Server Shortcuts:[/B] Create /survival, /sb & co. that connect to a server (or the emptiest of several)
+[*][B]Network Tools:[/B] /find, /seen, /send and /glist for staff, the same on BungeeCord and Velocity
+[*][B]Proxy Vanish:[/B] Hide staff in /glist, /find, /seen, /msg and the team alerts
+[*][B]Welcome Message:[/B] Chat message, title and action bar when a player joins, with a separate one for first joins
+[*][B]Discord Webhook:[/B] Maintenance changes and new versions are posted to a Discord channel
+[*][B]Developer API:[/B] Other plugins can read and control maintenance, vanish and last seen
 [*][B]Multi-Language Support:[/B] English and German built in, but you can add your own
 [/LIST]
 
@@ -31,10 +37,16 @@ ProxyTools bundles the everyday tools of a Minecraft network into one lightweigh
 [*][ICODE]/msgtoggle[/ICODE] (/togglemsg) – Stop all private messages
 [*][ICODE]/socialspy [on|off][/ICODE] (/spy) – See other players' private messages
 [*][ICODE]/teamchat <message>[/ICODE] (/tc) – Write to the team chat
+[*][ICODE]/find <player>[/ICODE] – Show the server a player is on
+[*][ICODE]/seen <player>[/ICODE] – Show how long a player is online or how long ago they were last seen
+[*][ICODE]/send <player|all|current|server:name> <server>[/ICODE] – Move players to a server
+[*][ICODE]/glist [all|server][/ICODE] – Online players per server, with names for all or one server
+[*][ICODE]/pvanish [on|off][/ICODE] (/proxyvanish) – Hide yourself on the proxy
 [*][ICODE]/broadcast <message>[/ICODE] (/bc) – Message the whole network
 [*][ICODE]/proxytools [info|motd|update|reload][/ICODE] (/pt) – Version info, MOTD preview, update check, reload
 [/LIST]
 Durations look like 10m, 1h30m or 45s.
+/find, /send and /glist replace commands of the same name that the proxy brings along (BungeeCord has all three). The ProxyTools versions work the same on both proxies, respect vanish, use the permissions below and complete players and servers with Tab. Own shortcut commands are defined in the server-commands section of the config.
 
 [SIZE=5][B]🔐 Permissions[/B][/SIZE]
 [LIST]
@@ -46,6 +58,12 @@ Durations look like 10m, 1h30m or 45s.
 [*][ICODE]proxytools.teamchat[/ICODE] – Use and read the team chat, see team alerts
 [*][ICODE]proxytools.socialspy[/ICODE] – Use /socialspy
 [*][ICODE]proxytools.msg.bypass[/ICODE] – Private messages get through ignore and message switch
+[*][ICODE]proxytools.find[/ICODE] – Use /find
+[*][ICODE]proxytools.seen[/ICODE] – Use /seen
+[*][ICODE]proxytools.send[/ICODE] – Use /send
+[*][ICODE]proxytools.list[/ICODE] – Use /glist
+[*][ICODE]proxytools.vanish[/ICODE] – Use /pvanish and stay hidden
+[*][ICODE]proxytools.vanish.see[/ICODE] – See hidden players
 [*][ICODE]proxytools.slots.reserved[/ICODE] – Use the reserved slots
 [*][ICODE]proxytools.slots.bypass[/ICODE] – Always join, even when the network is full
 [*][ICODE]proxytools.update[/ICODE] – Use /proxytools update and get told about new versions when joining
@@ -57,19 +75,33 @@ Durations look like 10m, 1h30m or 45s.
 [LIST=1]
 [*]Put the jar into the [B]plugins[/B] folder of your proxy (not a backend server)
 [*]Restart the proxy
-[*]Edit [ICODE]plugins/ProxyTools/config.yml[/ICODE] and run [ICODE]/proxytools reload[/ICODE]
+[*]Edit the config files in [ICODE]plugins/ProxyTools/[/ICODE] and run [ICODE]/proxytools reload[/ICODE]
 [/LIST]
+[B]Config files:[/B] config.yml holds the general settings (language, statistics, update checker, storage). Everything else is in modules/: motd.yml (server list, normal and maintenance), network.yml (maintenance, slots, hub, last server, server commands), chat.yml (private messages, team chat, announcements, info commands), welcome.yml (seen data and welcome message) and discord-webhook.yml. A deleted file is created again with its defaults.
 [B]Server icon:[/B] Put a 64×64 PNG named default.png (and optionally maintenance.png) into plugins/ProxyTools/icons/.
 [B]BungeeCord + slot reservation:[/B] Set [ICODE]player_limit: -1[/ICODE] in BungeeCord's own config.yml, otherwise BungeeCord kicks players before ProxyTools can let admins through.
 [B]Requirements:[/B] BungeeCord (or Waterfall) API 1.21+ or Velocity 3.4+, Java 17+
 
 [SIZE=5][B]🗄️ Storage[/B][/SIZE]
-Last server, ignore lists and the message switch are stored in:
+Last server, ignore lists, the message switch, the vanish state and the last-seen data (name, time and server) are stored in:
 [LIST]
 [*][B]yaml[/B] – A single proxy, no setup
 [*][B]h2[/B] – A single proxy with many players, no database server needed
 [/LIST]
 An existing players.yml is imported into H2 once when you switch. If the H2 file can't be opened, the plugin falls back to the YAML file and keeps working. Maintenance state and whitelist are always kept in two small YAML files.
+
+[SIZE=5][B]👻 Proxy vanish[/B][/SIZE]
+/pvanish hides a player (with proxytools.vanish) wherever ProxyTools shows players: /glist, /find, /seen, /msg, /ignore, /send and Tab completion. Team members see it as leaving and joining, and a hidden player joins silently. Players with proxytools.vanish.see still see everybody. The state survives restarts and a hidden player is reminded when they join.
+The proxy can't change what the backend servers send, so the tab list, chat and the world still show the player there. Use a vanish plugin on the backend as well if you need that.
+
+[SIZE=5][B]🙋 Welcome message[/B][/SIZE]
+Set welcome.enabled: true and fill welcome.join (every join) and welcome.first-join (only players who were never on the network, needs seen.enabled) with message, title, subtitle and actionbar. %player% and %online% work. The text is sent after welcome.delay-seconds so the client has already switched to the server. A part left empty is skipped.
+
+[SIZE=5][B]💬 Discord webhook[/B][/SIZE]
+Set discord-webhook.enabled: true and discord-webhook.url to a webhook link of your channel (https://discord.com/api/webhooks/...). discord-webhook.events picks what is posted: maintenance (on, off, timer, schedule) and update (new version). Mentions in the posted text never ping anybody, and the link is never written to the log. Keep the link secret.
+
+[SIZE=5][B]🧩 API for developers[/B][/SIZE]
+Other plugins can use ProxyTools without any extra setup. Add the jar as a compileOnly dependency and call ProxyToolsProvider.get() to get the ProxyToolsApi. It covers maintenance (state, timer, whitelist), broadcast, isIgnoring, isVanished and getLastSeenMillis. Declare ProxyTools as a dependency of your plugin so it loads after ProxyTools.
 
 [SIZE=5][B]💬 Support[/B][/SIZE]
 [LIST]
@@ -77,12 +109,14 @@ An existing players.yml is imported into H2 once when you switch. If the H2 file
 [*][B]Ideas & Suggestions:[/B] [URL='https://github.com/Dotta4You/ProxyTools/discussions/categories/ideas']GitHub Discussions[/URL]
 [/LIST]
 [SIZE=5][B]🔔 Update checker[/B][/SIZE]
-The plugin checks the GitHub releases for a newer version when it starts and every 12 hours after that. A new version is announced once in the console. Players with [ICODE]proxytools.update[/ICODE] get a clickable message a moment after joining, and joining also refreshes a check that is older than an hour. [ICODE]/proxytools update[/ICODE] checks right away. Nothing is downloaded or installed, and only the version number is read. Set [ICODE]update-checker.enabled: false[/ICODE] in the config.yml to turn it off, or [ICODE]update-checker.download-url[/ICODE] to point admins to your download page instead of GitHub.
+The plugin checks the GitHub releases for a newer version when it starts and every 12 hours after that. A new version is announced once in the console. Players with [ICODE]proxytools.update[/ICODE] get a clickable message a moment after joining, and joining also refreshes a check that is older than an hour. [ICODE]/proxytools update[/ICODE] checks right away. Nothing is downloaded or installed, and only the version number is read. Set [ICODE]update-checker.enabled: false[/ICODE] in the config.yml to turn it off.
 
 
 [SIZE=5][B]📊 Metrics[/B][/SIZE]
 [LIST]
 [*]Uses [URL='https://bstats.org']bStats[/URL] for anonymous usage statistics, opt out in plugins/bStats/config.yml
+[*]Besides language, storage and the maintenance state, only the names of the switched-on modules are sent
 [/LIST]
+The MOTD supports %online%, %max%, %online_<server>%, %countdown% (rest of a maintenance timer), %starts_in% (time until a scheduled maintenance) and %reason%. motd.version-text replaces the version shown in the server list.
 
 [CENTER]✨ Made with ❤️ by [B]Dötchen[/B][/CENTER]

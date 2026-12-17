@@ -1,6 +1,8 @@
 package de.doetchen.projects.proxytools.core.config
 
 import de.doetchen.projects.proxytools.core.command.InfoCommandParser
+import de.doetchen.projects.proxytools.core.command.ServerCommandParser
+import de.doetchen.projects.proxytools.core.webhook.WebhookUrl
 
 internal object ConfigValidator {
     fun check(config: YamlConfig): List<String> = buildList {
@@ -25,7 +27,7 @@ internal object ConfigValidator {
             }
         }
 
-        for (base in listOf("motd", "maintenance.motd")) {
+        for (base in listOf("motd", "maintenance-motd")) {
             oneOf("$base.mode", "random", "sequential", "static")
             oneOf("$base.hover.mode", "custom", "players")
             number("$base.interval-seconds", 1)
@@ -42,6 +44,12 @@ internal object ConfigValidator {
         }
         seconds("maintenance.timer-warnings")
         seconds("maintenance.schedule-warnings")
+        number("welcome.delay-seconds", 0)
+        listOf("fade-in", "stay", "fade-out").forEach { number("welcome.timing.$it", 0) }
+        if (config.boolean("discord-webhook.enabled") && !WebhookUrl.isValid(config.string("discord-webhook.url"))) {
+            add("discord-webhook.url must be a https://discord.com/api/webhooks/... link, no messages are sent.")
+        }
         addAll(InfoCommandParser.parse(config.get("info-commands")).problems)
+        addAll(ServerCommandParser.parse(config.get("server-commands")).problems)
     }
 }

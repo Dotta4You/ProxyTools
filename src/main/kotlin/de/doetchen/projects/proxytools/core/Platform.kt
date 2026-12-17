@@ -18,6 +18,8 @@ internal interface Platform {
 
     fun findPlayer(id: UUID): PlatformPlayer?
 
+    val serverNames: Collection<String>
+
     fun hasServer(name: String): Boolean
 
     fun playerCount(serverName: String): Int
@@ -34,15 +36,22 @@ internal fun interface ScheduledTask {
     fun cancel()
 }
 
+internal class TitleTiming(val fadeInTicks: Int, val stayTicks: Int, val fadeOutTicks: Int)
+
 internal interface PlatformPlayer {
     val uniqueId: UUID
     val name: String
+    val serverName: String?
 
     fun hasPermission(permission: String): Boolean
 
     fun disconnect(message: String)
 
     fun sendMessage(message: String, openUrl: String? = null)
+
+    fun sendTitle(title: String, subtitle: String, timing: TitleTiming)
+
+    fun sendActionBar(message: String)
 
     fun redirectTo(serverName: String): Boolean
 }

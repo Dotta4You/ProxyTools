@@ -124,20 +124,6 @@ internal class UpdateTest : CoreTestBase() {
     }
 
     @Test
-    fun `a download link from the config replaces the github page in the message and the click`() {
-        latestTag = "0.5"
-        val core = core("update-checker:\n  enabled: true\n  download-url: 'https://modrinth.com/plugin/proxytools'\n")
-        platform.advance(tenSeconds)
-        val admin = online("Admin", setOf(Permissions.UPDATE))
-
-        core.playerJoined(admin)
-        platform.advance(twoSeconds)
-
-        assertTrue(admin.received.single().contains("https://modrinth.com/plugin/proxytools"))
-        assertEquals("https://modrinth.com/plugin/proxytools", admin.urls.single())
-    }
-
-    @Test
     fun `an admin who left within the two seconds is not messaged`() {
         latestTag = "0.5"
         val core = core()

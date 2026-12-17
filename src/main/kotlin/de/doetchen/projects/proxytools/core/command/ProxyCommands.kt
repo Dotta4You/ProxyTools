@@ -20,7 +20,9 @@ internal class CommandSpec(
     val suggest: (CommandActor, List<String>) -> List<String>,
 )
 
-internal class CommandHandler(private val core: ProxyToolsCore) {
+internal class ProxyCommands(private val core: ProxyToolsCore) {
+    private val network = NetworkCommands(core)
+
     fun specs(): List<CommandSpec> = buildList {
         add(spec("maintenance", ::maintenance, ::suggestMaintenance))
         add(spec("proxytools", ::proxyTools, ::suggestProxyTools, "pt"))
@@ -32,8 +34,17 @@ internal class CommandHandler(private val core: ProxyToolsCore) {
         add(spec("socialspy", ::socialSpy, ::suggestSocialSpy, "spy"))
         add(spec("ignore", ::ignore, ::suggestIgnore))
         add(spec("msgtoggle", ::msgToggle, ::noSuggestions, "togglemsg"))
+        add(spec("find", network::find, network::suggestPlayers))
+        add(spec("seen", network::seen, network::suggestPlayers))
+        add(spec("send", network::send, network::suggestSend))
+        add(spec("glist", network::glist, network::suggestServers))
+        add(spec("pvanish", network::vanish, network::suggestVanish, "proxyvanish"))
         core.infoCommands.definitions().forEach { definition ->
             val run = { actor: CommandActor, _: List<String> -> infoCommand(definition.name, actor) }
+            add(spec(definition.name, run, ::noSuggestions, *definition.aliases.toTypedArray()))
+        }
+        core.serverCommands.definitions().forEach { definition ->
+            val run = { actor: CommandActor, _: List<String> -> serverCommand(definition.name, actor) }
             add(spec(definition.name, run, ::noSuggestions, *definition.aliases.toTypedArray()))
         }
     }
@@ -85,7 +96,7 @@ internal class CommandHandler(private val core: ProxyToolsCore) {
             }
             else -> emptyList()
         }
-        return candidates.filter { it.startsWith(args.lastOrNull().orEmpty(), ignoreCase = true) }
+        return candidates.startingWith(args.lastOrNull().orEmpty())
     }
 
     fun proxyTools(actor: CommandActor, args: List<String>) {
@@ -108,7 +119,7 @@ internal class CommandHandler(private val core: ProxyToolsCore) {
                 actor.reply("update-checking")
                 core.updates.checkNow { outcome ->
                     when (outcome) {
-                        is UpdateService.Outcome.Available -> actor.sendMessage(core.updates.message(outcome.release), core.updates.downloadUrl(outcome.release))
+                        is UpdateService.Outcome.Available -> actor.sendMessage(core.updates.message(outcome.release), outcome.release.url)
                         UpdateService.Outcome.UpToDate -> actor.reply("update-latest", "current" to core.platform.pluginVersion)
                         is UpdateService.Outcome.Failed -> actor.reply("update-failed")
                     }
@@ -126,7 +137,7 @@ internal class CommandHandler(private val core: ProxyToolsCore) {
             if (actor.hasPermission(Permissions.RELOAD)) add("reload")
             if (actor.hasPermission(Permissions.UPDATE)) add("update")
         }
-        return options.filter { it.startsWith(args.firstOrNull().orEmpty(), ignoreCase = true) }
+        return options.startingWith(args.firstOrNull().orEmpty())
     }
 
     fun broadcast(actor: CommandActor, args: List<String>) {
@@ -158,7 +169,7 @@ internal class CommandHandler(private val core: ProxyToolsCore) {
         if (!core.privateMessages.enabled) return actor.reply("msg-disabled")
         if (!actor.isPlayer) return actor.reply("players-only")
         if (args.size < 2) return actor.reply("usage-msg")
-        val target = core.platform.findPlayer(args[0]) ?: return actor.reply("player-not-found", "player" to args[0])
+        val target = core.vanish.find(actor, args[0]) ?: return actor.reply("player-not-found", "player" to args[0])
         if (target.uniqueId == actor.uniqueId) return actor.reply("msg-self")
         if (core.privateMessages.isBlocked(actor, target)) return actor.reply("msg-blocked")
         core.privateMessages.send(actor, target, args.drop(1).joinToString(" "))
@@ -196,7 +207,7 @@ internal class CommandHandler(private val core: ProxyToolsCore) {
             if (names.isEmpty()) return actor.reply("ignore-list-empty")
             return actor.reply("ignore-list", "players" to names.joinToString(", "))
         }
-        val online = core.platform.findPlayer(arg)
+        val online = core.vanish.find(actor, arg)
         when {
             online?.uniqueId == id -> actor.reply("msg-self")
             online != null && data.isIgnoring(id, online.uniqueId) -> {
@@ -227,22 +238,31 @@ internal class CommandHandler(private val core: ProxyToolsCore) {
         actor.sendMessage(Text.colorize(text), command.url)
     }
 
+    fun serverCommand(name: String, actor: CommandActor) {
+        val command = core.serverCommands.find(name) ?: return actor.reply("command-removed")
+        if (command.permission != null && !actor.hasPermission(command.permission)) return actor.reply("no-permission")
+        if (!actor.isPlayer) return actor.reply("players-only")
+        if (core.serverCommands.isOn(command, actor.serverName)) return actor.reply("server-already", "server" to actor.serverName.orEmpty())
+        val target = core.serverCommands.target(command)
+        if (target != null && actor.connectTo(target)) actor.reply("server-connecting", "server" to target) else actor.reply("server-unavailable")
+    }
+
     fun suggestIgnore(actor: CommandActor, args: List<String>): List<String> {
         if (args.size > 1) return emptyList()
         val own = actor.uniqueId?.let(core.playerData::ignoredNames).orEmpty()
-        return (listOf("list") + core.platform.onlinePlayers.map { it.name }.filter { it != actor.name } + own).distinct()
-            .filter { it.startsWith(args.firstOrNull().orEmpty(), ignoreCase = true) }
+        val others = core.vanish.visiblePlayers(actor).map { it.name }.filter { it != actor.name }
+        return (listOf("list") + others + own).distinct().startingWith(args.firstOrNull().orEmpty())
     }
 
     fun suggestMsg(actor: CommandActor, args: List<String>): List<String> {
         if (args.size > 1) return emptyList()
-        return core.platform.onlinePlayers.map { it.name }
-            .filter { it.startsWith(args.firstOrNull().orEmpty(), ignoreCase = true) && it != actor.name }
+        return core.vanish.visiblePlayers(actor).map { it.name }.filter { it != actor.name }
+            .startingWith(args.firstOrNull().orEmpty())
     }
 
     fun suggestSocialSpy(actor: CommandActor, args: List<String>): List<String> {
         if (args.size > 1 || !actor.hasPermission(Permissions.SOCIALSPY)) return emptyList()
-        return listOf("on", "off").filter { it.startsWith(args.firstOrNull().orEmpty(), ignoreCase = true) }
+        return listOf("on", "off").startingWith(args.firstOrNull().orEmpty())
     }
 
     fun noSuggestions(actor: CommandActor, args: List<String>): List<String> = emptyList()

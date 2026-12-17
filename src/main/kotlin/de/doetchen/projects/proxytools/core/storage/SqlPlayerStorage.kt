@@ -1,6 +1,7 @@
 package de.doetchen.projects.proxytools.core.storage
 
 import java.sql.Connection
+import java.sql.PreparedStatement
 import java.sql.SQLException
 import java.util.UUID
 
@@ -31,6 +32,8 @@ internal class SqlPlayerStorage(
                     "CREATE TABLE IF NOT EXISTS $ignores (owner CHAR(36) NOT NULL, ignored CHAR(36) NOT NULL, " +
                         "ignored_name VARCHAR(64) NOT NULL, PRIMARY KEY (owner, ignored))",
                 )
+                SEEN_COLUMNS.forEach { statement.execute("ALTER TABLE $players ADD COLUMN IF NOT EXISTS $it") }
+                statement.execute("CREATE INDEX IF NOT EXISTS ${players}_seen_name ON $players (seen_name)")
             }
         }
     }
@@ -43,17 +46,33 @@ internal class SqlPlayerStorage(
         }
     }
 
-    override fun load(id: UUID): PlayerRecord? = withConnection { conn ->
+    override fun load(id: UUID): PlayerRecord? = withConnection { read(it, id) }
+
+    override fun findByName(name: String): StoredPlayer? = withConnection { conn ->
+        val id = conn.prepareStatement("SELECT uuid FROM $players WHERE seen_name = ? ORDER BY seen_at DESC LIMIT 1").use { statement ->
+            statement.setString(1, name)
+            statement.executeQuery().use { if (it.next()) runCatching { UUID.fromString(it.getString(1)) }.getOrNull() else null }
+        }
+        id?.let { read(conn, it) }?.let { StoredPlayer(id, it) }
+    }
+
+    private fun read(conn: Connection, id: UUID): PlayerRecord? {
         var lastServer: String? = null
         var messagesDisabled = false
+        var vanished = false
+        var seen: SeenInfo? = null
         var found = false
-        conn.prepareStatement("SELECT last_server, messages_disabled FROM $players WHERE uuid = ?").use { statement ->
+        conn.prepareStatement(
+            "SELECT last_server, messages_disabled, vanished, seen_name, seen_at, seen_server FROM $players WHERE uuid = ?",
+        ).use { statement ->
             statement.setString(1, id.toString())
             statement.executeQuery().use {
                 if (it.next()) {
                     found = true
                     lastServer = it.getString(1)
                     messagesDisabled = it.getBoolean(2)
+                    vanished = it.getBoolean(3)
+                    seen = it.getString(4)?.let { name -> SeenInfo(name, it.getLong(5), it.getString(6)) }
                 }
             }
         }
@@ -66,7 +85,7 @@ internal class SqlPlayerStorage(
                 }
             }
         }
-        if (found || ignored.isNotEmpty()) PlayerRecord(lastServer, messagesDisabled, ignored) else null
+        return if (found || ignored.isNotEmpty()) PlayerRecord(lastServer, messagesDisabled, ignored, seen, vanished) else null
     }
 
     override fun save(changes: Map<UUID, PlayerRecord>) = withConnection { conn ->
@@ -94,17 +113,21 @@ internal class SqlPlayerStorage(
             }
             return
         }
-        val updated = conn.prepareStatement("UPDATE $players SET last_server = ?, messages_disabled = ? WHERE uuid = ?").use {
-            it.setString(1, record.lastServer?.take(MAX_NAME_LENGTH))
-            it.setBoolean(2, record.messagesDisabled)
-            it.setString(3, id)
+        val updated = conn.prepareStatement(
+            "UPDATE $players SET last_server = ?, messages_disabled = ?, vanished = ?, seen_name = ?, seen_at = ?, seen_server = ? " +
+                "WHERE uuid = ?",
+        ).use {
+            bindRecord(it, record)
+            it.setString(7, id)
             it.executeUpdate()
         }
         if (updated == 0) {
-            conn.prepareStatement("INSERT INTO $players (uuid, last_server, messages_disabled) VALUES (?, ?, ?)").use {
-                it.setString(1, id)
-                it.setString(2, record.lastServer?.take(MAX_NAME_LENGTH))
-                it.setBoolean(3, record.messagesDisabled)
+            conn.prepareStatement(
+                "INSERT INTO $players (last_server, messages_disabled, vanished, seen_name, seen_at, seen_server, uuid) " +
+                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            ).use {
+                bindRecord(it, record)
+                it.setString(7, id)
                 it.executeUpdate()
             }
         }
@@ -119,6 +142,15 @@ internal class SqlPlayerStorage(
                 statement.executeBatch()
             }
         }
+    }
+
+    private fun bindRecord(statement: PreparedStatement, record: PlayerRecord) {
+        statement.setString(1, record.lastServer?.take(MAX_NAME_LENGTH))
+        statement.setBoolean(2, record.messagesDisabled)
+        statement.setBoolean(3, record.vanished)
+        statement.setString(4, record.seen?.name?.take(MAX_NAME_LENGTH))
+        statement.setObject(5, record.seen?.lastSeen)
+        statement.setString(6, record.seen?.server?.take(MAX_NAME_LENGTH))
     }
 
     override fun close() {
@@ -156,6 +188,12 @@ internal class SqlPlayerStorage(
 
     private companion object {
         val TABLE_PREFIX = Regex("[A-Za-z0-9_]*")
+        val SEEN_COLUMNS = listOf(
+            "vanished BOOLEAN NOT NULL DEFAULT FALSE",
+            "seen_name VARCHAR_IGNORECASE(64) NULL",
+            "seen_at BIGINT NULL",
+            "seen_server VARCHAR(64) NULL",
+        )
         const val MAX_NAME_LENGTH = 64
         const val VALIDATION_TIMEOUT_SECONDS = 2
         const val RETRY_MILLIS = 15_000L

@@ -1,103 +1,17 @@
 # ProxyTools - reload with /proxytools reload or (recommended) do a proxy restart.
-# Text: &a, &#RRGGBB, <gradient:#RRGGBB:#RRGGBB>..</gradient>, <rainbow>..</rainbow>
+# This file holds the general settings. Everything else is in the modules folder:
+#   modules/motd.yml             server list (normal and maintenance)
+#   modules/network.yml          maintenance, slots, hub, last server, server commands
+#   modules/chat.yml             private messages, team chat, announcements, info commands
+#   modules/welcome.yml          seen data and the welcome message
+#   modules/discord-webhook.yml  Discord webhook
 config-version: 1 # do not change
 language: en # en, de or your own lang/<code>.yml
 
 bstats: true # anonymous usage statistics (bstats.org), change needs a restart
 update-checker: # tells admins with proxytools.update about new releases (GitHub)
   enabled: true
-  download-url: "" # link shown to admins, empty = the GitHub release page
 
 # --- Storage (change needs a restart) ---
 storage:
   type: yaml # yaml or h2 (h2 is better for larger proxys)
-
-# --- Server list ---
-# icons/default.png and icons/maintenance.png set the server icon
-motd:
-  enabled: true
-  mode: random # random, sequential or static (first entry)
-  interval-seconds: 4
-  entries:
-    - line1: "&6&lMy Network &8» &fWelcome!"
-      line2: "&7Play now on &b%online%&7 online players"
-    - line1: "&6&lMy Network &8» &fNew season is live!"
-      line2: "&7Join now and have fun"
-    - line1: "<gradient:#00c6ff:#0072ff>My Network</gradient>"
-      line2: "&7%online%&7/&7%max% &7online &8- &7<rainbow>have fun!</rainbow>"
-  max-players: -1 # -1 = proxy value, custom number, or "dynamic" (online + headroom)
-  max-players-headroom: 1
-  hover:
-    enabled: false
-    mode: custom # custom or players (real online players)
-    lines:
-      - "&6&lMy Network"
-      - "&7%online%/%max% players online"
-
-# --- Maintenance ---
-maintenance:
-  kick-on-enable: true
-  redirect-server: "" # send players here instead of kicking, empty = kick
-  version-text: "&cMaintenance" # shown instead of the version, empty = real one
-  timer-warnings: [300, 60, 10] # seconds before a timed maintenance ends
-  schedule-warnings: [300, 60, 10] # seconds before a scheduled one starts
-  motd: # same options as the normal motd
-    enabled: true
-    mode: random
-    interval-seconds: 4
-    entries:
-      - line1: "&6&lMy Network &8» &c&lMaintenance"
-        line2: "&7We are working on the network, back soon!"
-    max-players: -1
-    max-players-headroom: 1
-    hover:
-      enabled: true
-      mode: custom
-      lines:
-        - "&c&lMaintenance"
-        - "&7The network is currently closed."
-
-# --- Players ---
-slots: # own player limit (BungeeCord: set player_limit to -1 there (BungeeConfig)
-  enabled: false
-  max-players: 100
-  reserved: 10 # for proxytools.slots.reserved, proxytools.slots.bypass always joins
-
-hub: # /hub, /lobby, /l
-  enabled: true
-  servers: [lobby]
-  mode: first # first or least-players
-
-remember-last-server: # join where the player left off
-  enabled: false
-  exclude: [] # never remembered, e.g. an auth or limbo server
-
-# --- Chat ---
-msg: # /msg, /reply, /ignore, /msgtoggle & /socialspy
-  enabled: true
-
-teamchat: # /teamchat, /tc
-  enabled: true
-  alerts: true # show teammember joins and leaves
-
-announcements:
-  enabled: false
-  mode: sequential # sequential or random
-  interval-seconds: 300
-  prefix: "&8[&6Info&8] &f"
-  messages: # a nested list is one message over several lines
-    - "&eJoin our Discord: &bdiscord.example.com"
-    - "&eVote for the network and get rewards!"
-    - - "&eTwo lines in one message:"
-      - "&7shown one below the other"
-
-# --- Extras ---
-# Own commands, new ones need a proxy restart.
-# To use one: delete the line "info-commands: {}" below and remove the # from these lines.
-# info-commands:
-#   discord:
-#     aliases: [dc]
-#     text: ["&9Discord: &bdiscord.example.com"]
-#     url: https://discord.example.com # optional, makes it clickable
-#     permission: "" # optional
-info-commands: {}

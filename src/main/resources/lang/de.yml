@@ -121,3 +121,42 @@ messages:
   update-failed: "%prefix%&cUpdates konnten nicht geprüft werden, siehe Konsole."
   reloaded: "%prefix%Konfiguration neu geladen."
   reload-failed: "%prefix%&cReload fehlgeschlagen, siehe Konsole. Die vorherige Konfiguration bleibt aktiv."
+
+  # /find, /seen, /send und /glist
+  usage-find: "%prefix%Benutzung: &f/find <Spieler>"
+  find-found: "%prefix%&f%player% &7ist auf &f%server%&7."
+  usage-seen: "%prefix%Benutzung: &f/seen <Spieler>"
+  seen-disabled: "%prefix%&cDie Zuletzt-gesehen-Erfassung ist deaktiviert."
+  seen-online: "%prefix%&f%player% &7ist seit &f%time%&7 &aonline&7 auf &f%server%&7."
+  seen-offline: "%prefix%&f%player% &7ist &coffline&7, zuletzt gesehen vor &f%time%&7%server%&7."
+  seen-server-suffix: " auf &f%server%" # wird an seen-offline angehängt, wenn der letzte Server bekannt ist
+  seen-unknown: "%prefix%&f%player% &7war noch nie auf diesem Netzwerk."
+  usage-send: "%prefix%Benutzung: &f/send <Spieler|all|current|server:Name> <Server>"
+  server-not-found: "%prefix%&cDer Server &f%server%&c existiert nicht."
+  send-done: "%prefix%&f%count%&7 Spieler nach &f%server%&7 geschickt."
+  send-nobody: "%prefix%&cEs wurde niemand verschoben."
+  send-notice: "%prefix%Du wurdest nach &f%server%&7 geschickt."
+  glist-count: "&8[&b%server%&8] &f%count%"
+  glist-players: "&8[&b%server%&8] &7(&f%count%&7): &f%players%"
+  glist-total: "%prefix%Spieler online: &f%count%"
+
+  # /pvanish versteckt Teammitglieder in /glist, /find, /seen, /msg und den Team-Meldungen (nicht auf den Backend-Servern)
+  usage-vanish: "%prefix%Benutzung: &f/pvanish [on|off]"
+  vanish-on: "%prefix%Du bist auf dem Proxy jetzt &averborgen&7."
+  vanish-off: "%prefix%Du bist auf dem Proxy jetzt &csichtbar&7."
+  vanish-reminder: "%prefix%&eDu bist auf dem Proxy weiterhin verborgen. Mit &f/pvanish off&e machst du dich sichtbar."
+
+  # Abkürzungs-Befehle aus server-commands in der Config
+  server-connecting: "%prefix%Du wirst mit &f%server%&7 verbunden..."
+  server-already: "%prefix%&cDu bist bereits auf &f%server%&c."
+  server-unavailable: "%prefix%&cDieser Server ist gerade nicht erreichbar."
+
+  # Discord-Webhook, reiner Text ohne Prefix (Discord-Markdown funktioniert)
+  webhook-reason: "Grund: %reason%"
+  webhook-maintenance-on: "🔧 Der Wartungsmodus wurde **aktiviert**.%reason%"
+  webhook-maintenance-timed: "🔧 Der Wartungsmodus wurde für %duration% **aktiviert**.%reason%"
+  webhook-maintenance-off: "✅ Der Wartungsmodus wurde **deaktiviert**."
+  webhook-maintenance-ended: "✅ Der Wartungs-Timer ist abgelaufen, der Wartungsmodus wurde **deaktiviert**."
+  webhook-maintenance-scheduled: "🗓️ Eine Wartung startet in %delay% und dauert %duration%.%reason%"
+  webhook-maintenance-cancelled: "🗓️ Die geplante Wartung wurde abgebrochen."
+  webhook-update: "⚡ Eine neue ProxyTools-Version ist verfügbar: **%latest%** (installiert: %current%) %url%"

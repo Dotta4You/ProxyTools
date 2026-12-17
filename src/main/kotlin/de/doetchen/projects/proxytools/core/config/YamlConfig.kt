@@ -5,6 +5,10 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 internal class YamlConfig(private val values: Map<String, Any?>, private val fallback: YamlConfig? = null) {
+    val topLevelKeys: Set<String> get() = values.keys
+
+    fun withoutDefaults(): YamlConfig = YamlConfig(values)
+
     fun get(path: String): Any? {
         var current: Any? = values
         for (key in path.split('.')) {
@@ -54,16 +58,23 @@ internal class YamlConfig(private val values: Map<String, Any?>, private val fal
 
         fun hasBundled(name: String): Boolean = YamlConfig::class.java.getResource("/$name") != null
 
-        fun load(folder: Path, name: String, defaultsName: String = name): YamlConfig {
-            val defaults = bundled(defaultsName)
+        fun load(folder: Path, name: String, defaultsName: String = name): YamlConfig =
+            YamlConfig(readFile(folder, name).values, bundled(defaultsName))
+
+        fun readFile(folder: Path, name: String): YamlConfig = YamlConfig(toValues(YamlFiles.read(ensureFile(folder, name))))
+
+        fun ensureFile(folder: Path, name: String): Path {
             val file = folder.resolve(name)
             if (Files.notExists(file)) {
                 Files.createDirectories(file.parent)
                 val bundled = YamlConfig::class.java.getResourceAsStream("/$name") ?: error("Bundled resource $name is missing")
                 bundled.use { Files.copy(it, file) }
             }
-            return YamlConfig(toValues(YamlFiles.read(file)), defaults)
+            return file
         }
+
+        fun combined(parts: List<YamlConfig>, fallback: YamlConfig? = null): YamlConfig =
+            YamlConfig(parts.fold(LinkedHashMap<String, Any?>()) { merged, part -> merged.apply { putAll(part.values) } }, fallback)
 
         private fun toValues(root: Map<*, *>?): Map<String, Any?> =
             root?.entries?.associate { it.key.toString() to it.value }.orEmpty()

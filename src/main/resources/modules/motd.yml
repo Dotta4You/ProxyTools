@@ -1,0 +1,43 @@
+# Server list. icons/default.png and icons/maintenance.png set the server icon.
+# Text: &a, &#RRGGBB, <gradient:#RRGGBB:#RRGGBB>..</gradient>, <rainbow>..</rainbow>
+# Placeholders: %online%, %max%, %online_<server>%, %countdown% (maintenance timer), %starts_in% (scheduled maintenance), %reason%
+
+# Shown while the network is open.
+motd:
+  enabled: true
+  mode: random # random, sequential or static (first entry)
+  interval-seconds: 4
+  entries:
+    - line1: "&6&lMy Network &8» &fWelcome!"
+      line2: "&7Play now on &b%online%&7 online players"
+    - line1: "&6&lMy Network &8» &fNew season is live!"
+      line2: "&7Join now and have fun"
+    - line1: "<gradient:#00c6ff:#0072ff>My Network</gradient>"
+      line2: "&7%online%&7/&7%max% &7online &8- &7<rainbow>have fun!</rainbow>"
+  version-text: "" # shown instead of the version in the server list, empty = real one
+  max-players: -1 # -1 = proxy value, custom number, or "dynamic" (online + headroom)
+  max-players-headroom: 1
+  hover:
+    enabled: false
+    mode: custom # custom or players (real online players)
+    lines:
+      - "&6&lMy Network"
+      - "&7%online%/%max% players online"
+
+# Shown while the maintenance mode is on, same options as above.
+maintenance-motd:
+  enabled: true
+  mode: random
+  interval-seconds: 4
+  entries:
+    - line1: "&6&lMy Network &8» &c&lMaintenance"
+      line2: "&7We are working on the network, back soon!"
+  version-text: "&cMaintenance"
+  max-players: -1
+  max-players-headroom: 1
+  hover:
+    enabled: true
+    mode: custom
+    lines:
+      - "&c&lMaintenance"
+      - "&7The network is currently closed."
