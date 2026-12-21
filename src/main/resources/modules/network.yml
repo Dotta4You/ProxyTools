@@ -1,0 +1,31 @@
+# Access and movement in the network.
+
+maintenance: # the server list texts are in motd.yml
+  kick-on-enable: true
+  redirect-server: "" # send players here instead of kicking, empty = kick
+  timer-warnings: [300, 60, 10] # seconds before a timed maintenance ends
+  schedule-warnings: [300, 60, 10] # seconds before a scheduled one starts
+
+slots: # own player limit (BungeeCord: set player_limit to -1 there (BungeeConfig)
+  enabled: false
+  max-players: 100
+  reserved: 10 # for proxytools.slots.reserved, proxytools.slots.bypass always joins
+
+hub: # /hub, /lobby, /l
+  enabled: true
+  servers: [lobby]
+  mode: first # first or least-players
+
+remember-last-server: # join where the player left off
+  enabled: false
+  exclude: [] # never remembered, e.g. an auth or limbo server
+
+# Shortcut commands that connect players to a server, new ones need a proxy restart.
+# To use one: delete the line "server-commands: {}" below and remove the # from these lines.
+# server-commands:
+#   survival:
+#     aliases: [sv]
+#     servers: [survival] # several servers = the first one that is online
+#     mode: first # first or least-players
+#     permission: "" # optional
+server-commands: {}

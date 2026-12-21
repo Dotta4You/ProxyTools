@@ -121,3 +121,42 @@ messages:
   update-failed: "%prefix%&cCould not check for updates, see the console."
   reloaded: "%prefix%Configuration reloaded."
   reload-failed: "%prefix%&cReload failed, see the console. The previous configuration stays active."
+
+  # /find, /seen, /send and /glist
+  usage-find: "%prefix%Usage: &f/find <player>"
+  find-found: "%prefix%&f%player% &7is on &f%server%&7."
+  usage-seen: "%prefix%Usage: &f/seen <player>"
+  seen-disabled: "%prefix%&cThe seen tracking is disabled."
+  seen-online: "%prefix%&f%player% &7is &aonline&7 on &f%server%&7 for &f%time%&7."
+  seen-offline: "%prefix%&f%player% &7is &coffline&7, last seen &f%time%&7 ago%server%&7."
+  seen-server-suffix: " on &f%server%" # appended to seen-offline when the last server is known
+  seen-unknown: "%prefix%&f%player% &7has never been on this network."
+  usage-send: "%prefix%Usage: &f/send <player|all|current|server:name> <server>"
+  server-not-found: "%prefix%&cThe server &f%server%&c does not exist."
+  send-done: "%prefix%Sent &f%count%&7 player(s) to &f%server%&7."
+  send-nobody: "%prefix%&cNobody was moved."
+  send-notice: "%prefix%You were sent to &f%server%&7."
+  glist-count: "&8[&b%server%&8] &f%count%"
+  glist-players: "&8[&b%server%&8] &7(&f%count%&7): &f%players%"
+  glist-total: "%prefix%Players online: &f%count%"
+
+  # /pvanish hides staff in /glist, /find, /seen, /msg and the team alerts (not on the backend servers)
+  usage-vanish: "%prefix%Usage: &f/pvanish [on|off]"
+  vanish-on: "%prefix%You are now &ahidden&7 on the proxy."
+  vanish-off: "%prefix%You are now &cvisible&7 on the proxy."
+  vanish-reminder: "%prefix%&eYou are still hidden on the proxy. Use &f/pvanish off&e to show yourself."
+
+  # shortcut commands from server-commands in the config
+  server-connecting: "%prefix%Connecting you to &f%server%&7..."
+  server-already: "%prefix%&cYou are already on &f%server%&c."
+  server-unavailable: "%prefix%&cThis server is not available right now."
+
+  # Discord webhook, plain text without prefix (markdown of Discord works)
+  webhook-reason: "Reason: %reason%"
+  webhook-maintenance-on: "🔧 Maintenance mode was **enabled**.%reason%"
+  webhook-maintenance-timed: "🔧 Maintenance mode was **enabled** for %duration%.%reason%"
+  webhook-maintenance-off: "✅ Maintenance mode was **disabled**."
+  webhook-maintenance-ended: "✅ The maintenance timer ended, maintenance mode was **disabled**."
+  webhook-maintenance-scheduled: "🗓️ Maintenance is scheduled to start in %delay% and run for %duration%.%reason%"
+  webhook-maintenance-cancelled: "🗓️ The scheduled maintenance was cancelled."
+  webhook-update: "⚡ A new ProxyTools version is available: **%latest%** (installed: %current%) %url%"

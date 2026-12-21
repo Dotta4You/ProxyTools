@@ -49,7 +49,7 @@ internal class MotdService(private val core: ProxyToolsCore) {
 
     private fun buildOverride(online: Int, proxyMax: Int): PingOverride? {
         val maintenance = core.maintenance.enabled
-        val template = templateFor(if (maintenance) "maintenance.motd" else "motd", maintenance)
+        val template = templateFor(if (maintenance) "maintenance-motd" else "motd")
 
         val maxOverride = when (val mode = template.maxPlayersMode) {
             MaxPlayersMode.Unset -> null
@@ -60,16 +60,19 @@ internal class MotdService(private val core: ProxyToolsCore) {
             "online" to online.toString(),
             "max" to (maxOverride ?: proxyMax).toString(),
             "reason" to (core.store.maintenanceReason?.let(Text::colorize) ?: ""),
+            "countdown" to core.maintenance.remainingText(),
+            "starts_in" to core.maintenance.startsInText(),
         )
-        val description = template.description?.let { Text.replace(it, *placeholders) }
-        val hover = template.hoverLines?.map { Text.replace(it, *placeholders) }
+        val fill = { text: String -> fillServerCounts(Text.replace(text, *placeholders)) }
+        val description = template.description?.let(fill)
+        val hover = template.hoverLines?.map(fill)
         val favicon = (if (maintenance) core.favicons.bytes("maintenance.png") else null) ?: core.favicons.bytes("default.png")
 
         if (description == null && maxOverride == null && template.versionName == null && hover == null && favicon == null) return null
         return PingOverride(description, maxOverride, template.versionName, hover, favicon)
     }
 
-    private fun templateFor(base: String, maintenance: Boolean): Template {
+    private fun templateFor(base: String): Template {
         val config = core.config
         val intervalSeconds = config.int("$base.interval-seconds", DEFAULT_INTERVAL_SECONDS).coerceAtLeast(1)
         val bucket = core.platform.now() / (intervalSeconds * 1000L)
@@ -83,7 +86,7 @@ internal class MotdService(private val core: ProxyToolsCore) {
             } else {
                 null
             },
-            versionName = if (maintenance) versionText(config) else null,
+            versionName = versionText(config, "$base.version-text"),
             maxPlayersMode = if (enabled) maxPlayersMode(config, base) else slotsLimit(),
         )
         cached = Cached(config, base, bucket, template)
@@ -101,8 +104,11 @@ internal class MotdService(private val core: ProxyToolsCore) {
     private fun showsCustomHover(config: YamlConfig, base: String) =
         config.boolean("$base.hover.enabled") && config.string("$base.hover.mode", "custom") == "custom"
 
-    private fun versionText(config: YamlConfig) =
-        config.string("maintenance.version-text").takeIf { it.isNotBlank() }?.let(Text::colorize)
+    private fun versionText(config: YamlConfig, path: String) =
+        config.string(path).takeIf { it.isNotBlank() }?.let(Text::colorize)
+
+    private fun fillServerCounts(text: String): String =
+        if ('_' !in text) text else SERVER_COUNT.replace(text) { core.platform.playerCount(it.groupValues[1]).toString() }
 
     private fun slotsLimit(): MaxPlayersMode =
         if (core.slots.enabled) MaxPlayersMode.Fixed(core.slots.limit()) else MaxPlayersMode.Unset
@@ -125,5 +131,6 @@ internal class MotdService(private val core: ProxyToolsCore) {
     companion object {
         val HOVER_UUID: UUID = UUID(0L, 0L)
         private const val DEFAULT_INTERVAL_SECONDS = 4
+        private val SERVER_COUNT = Regex("%online_([A-Za-z0-9_.-]+)%")
     }
 }

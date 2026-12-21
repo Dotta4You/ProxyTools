@@ -6,7 +6,9 @@ import de.doetchen.projects.proxytools.core.Platform
 import de.doetchen.projects.proxytools.core.PlatformPlayer
 import de.doetchen.projects.proxytools.core.ProxyToolsCore
 import de.doetchen.projects.proxytools.core.ScheduledTask
+import de.doetchen.projects.proxytools.core.TitleTiming
 import de.doetchen.projects.proxytools.core.update.ReleaseSource
+import de.doetchen.projects.proxytools.core.webhook.WebhookSender
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
@@ -17,10 +19,13 @@ internal open class FakePlayer(
     private val permissions: Set<String> = emptySet(),
     override val uniqueId: UUID = UUID.randomUUID(),
     private val knownServers: Set<String> = setOf("lobby"),
+    override var serverName: String? = "lobby",
 ) : PlatformPlayer {
     var kickedWith: String? = null
     var redirectedTo: String? = null
     val received = mutableListOf<String>()
+    val titles = mutableListOf<Pair<String, String>>()
+    val actionBars = mutableListOf<String>()
 
     override fun hasPermission(permission: String) = permission in permissions
     override fun disconnect(message: String) {
@@ -30,6 +35,12 @@ internal open class FakePlayer(
     override fun sendMessage(message: String, openUrl: String?) {
         received += message
         urls += openUrl
+    }
+    override fun sendTitle(title: String, subtitle: String, timing: TitleTiming) {
+        titles += title to subtitle
+    }
+    override fun sendActionBar(message: String) {
+        actionBars += message
     }
     override fun redirectTo(serverName: String): Boolean {
         if (serverName !in knownServers) return false
@@ -87,6 +98,7 @@ internal class FakePlatform(override val dataFolder: Path) : Platform {
     override fun warn(message: String) {
         warnings += message
     }
+    override val serverNames: Collection<String> get() = servers.toList()
     override fun hasServer(name: String) = name in servers
     val serverPlayers = mutableMapOf<String, Int>()
     override fun playerCount(serverName: String) = serverPlayers[serverName] ?: 0
@@ -108,6 +120,16 @@ internal class FakePlatform(override val dataFolder: Path) : Platform {
 
 internal class Chatter(val actor: FakeActor, val player: FakePlayer)
 
+internal fun ProxyToolsCore.run(actor: CommandActor, line: String) {
+    val parts = line.trim().split(' ')
+    commands.specs().first { parts[0] == it.name || parts[0] in it.aliases }.execute(actor, parts.drop(1))
+}
+
+internal fun ProxyToolsCore.suggest(actor: CommandActor, line: String): List<String> {
+    val parts = line.split(' ')
+    return commands.specs().first { parts[0] == it.name || parts[0] in it.aliases }.suggest(actor, parts.drop(1))
+}
+
 internal abstract class CoreTestBase {
     protected val folder: Path = Files.createTempDirectory("proxytools-test")
     protected val platform = FakePlatform(folder)
@@ -119,20 +141,27 @@ internal abstract class CoreTestBase {
         releaseFailure?.let { error(it) }
         latestTag
     }
+    protected val webhookPosts = mutableListOf<Pair<String, String>>()
+    protected var webhookFailure: String? = null
+    private val webhookSender = WebhookSender { url, json ->
+        webhookFailure?.let { error(it) }
+        webhookPosts += url to json
+    }
     private val cores = mutableListOf<ProxyToolsCore>()
 
     protected fun core(config: String? = null): ProxyToolsCore {
         if (config != null) Files.writeString(folder.resolve("config.yml"), config)
-        return ProxyToolsCore(platform, releases).also { cores += it }
+        return ProxyToolsCore(platform, releases, webhookSender).also { cores += it }
     }
 
     protected fun admin() = FakeActor(setOf(Permissions.MAINTENANCE))
 
-    protected fun chatter(name: String, permissions: Set<String> = emptySet()): Chatter {
+    protected fun chatter(name: String, permissions: Set<String> = emptySet(), server: String = "lobby"): Chatter {
         val id = UUID.randomUUID()
-        val player = FakePlayer(name, permissions, id)
+        val player = FakePlayer(name, permissions, id, setOf("lobby", "survival"), server)
         platform.players += player
-        return Chatter(FakeActor(permissions, name, "lobby", id), player)
+        platform.servers += server
+        return Chatter(FakeActor(permissions, name, server, id, setOf("lobby", "survival")), player)
     }
 
     @AfterTest

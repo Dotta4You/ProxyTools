@@ -1,0 +1,23 @@
+# What the network knows about joining players.
+
+seen: # /seen, /find and the first-join detection of the welcome message
+  enabled: true # saves the name, last server and time of every player
+
+welcome: # message, title and action bar for players joining the network
+  enabled: false
+  delay-seconds: 1 # gives the client time to connect to the server first
+  timing: # title times in ticks (20 = 1 second)
+    fade-in: 10
+    stay: 60
+    fade-out: 20
+  join: # %player% and %online% work, a part left empty is skipped
+    message: []
+    title: "&6Welcome back, &e%player%&6!"
+    subtitle: "&7%online% players online"
+    actionbar: ""
+  first-join: # replaces "join" for players who were never on the network (needs seen.enabled)
+    message:
+      - "&6Welcome to the network, &e%player%&6!"
+    title: "&6&lWelcome!"
+    subtitle: "&7Have fun, %player%"
+    actionbar: ""

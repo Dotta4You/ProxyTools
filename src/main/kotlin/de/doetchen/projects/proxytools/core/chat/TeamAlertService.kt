@@ -13,7 +13,7 @@ internal class TeamAlertService(private val core: ProxyToolsCore) {
         get() = core.config.boolean("teamchat.enabled", true) && core.config.boolean("teamchat.alerts", true)
 
     fun joined(player: PlatformPlayer) {
-        if (!player.hasPermission(Permissions.TEAMCHAT)) return
+        if (!player.hasPermission(Permissions.TEAMCHAT) || core.vanish.isHidden(player)) return
         announced += player.uniqueId
         if (enabled) notifyTeam("team-joined", player)
     }

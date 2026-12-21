@@ -1,14 +1,17 @@
 package de.doetchen.projects.proxytools.core.storage
 
 import de.doetchen.projects.proxytools.core.ScheduledTask
+import de.doetchen.projects.proxytools.core.WarnThrottle
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+
+internal class KnownPlayer(val id: UUID, val seen: SeenInfo)
 
 internal class PlayerDataService(
     private val storage: PlayerStorage,
     private val schedule: (Long, () -> Unit) -> ScheduledTask,
     private val now: () -> Long = System::currentTimeMillis,
-    private val onError: (String) -> Unit = {},
+    onError: (String) -> Unit = {},
 ) {
     private class Entry(val persistent: Boolean, record: PlayerRecord? = null) {
         @Volatile
@@ -16,9 +19,15 @@ internal class PlayerDataService(
 
         @Volatile
         var messagesDisabled = record?.messagesDisabled ?: false
+
+        @Volatile
+        var vanished = record?.vanished ?: false
+
+        @Volatile
+        var seen: SeenInfo? = record?.seen
         val ignored = ConcurrentHashMap<UUID, String>().apply { record?.ignored?.let(::putAll) }
 
-        fun toRecord() = PlayerRecord(lastServer, messagesDisabled, HashMap(ignored))
+        fun toRecord() = PlayerRecord(lastServer, messagesDisabled, HashMap(ignored), seen, vanished)
     }
 
     val storageName: String get() = storage.name
@@ -31,7 +40,7 @@ internal class PlayerDataService(
     private val ioLock = Any()
     private var saveTask: ScheduledTask? = null
     private var saveDueAt = Long.MAX_VALUE
-    private var lastWarning = Long.MIN_VALUE / 2
+    private val warnings = WarnThrottle(WARNING_INTERVAL_MILLIS, now, onError)
 
     fun load() {
         if (storage.lazy) return
@@ -45,7 +54,7 @@ internal class PlayerDataService(
         entries[id] = try {
             Entry(true, storage.load(id))
         } catch (e: Exception) {
-            warnThrottled("Could not load player data from ${storage.name}, changes are not saved for $id: ${e.message}")
+            warnings.warn("Could not load player data from ${storage.name}, changes are not saved for $id: ${e.message}")
             Entry(false)
         }
     }
@@ -62,20 +71,45 @@ internal class PlayerDataService(
 
     fun lastServer(id: UUID): String? = entries[id]?.lastServer
 
-    fun setLastServer(id: UUID, server: String) {
-        val entry = entry(id)
-        if (entry.lastServer == server) return
-        entry.lastServer = server
-        markDirty(id, entry)
+    fun setLastServer(id: UUID, server: String) = update(id) {
+        val changed = it.lastServer != server
+        it.lastServer = server
+        changed
     }
 
     fun messagesDisabled(id: UUID): Boolean = entries[id]?.messagesDisabled == true
 
-    fun setMessagesDisabled(id: UUID, disabled: Boolean) {
+    fun setMessagesDisabled(id: UUID, disabled: Boolean) = update(id) {
+        val changed = it.messagesDisabled != disabled
+        it.messagesDisabled = disabled
+        changed
+    }
+
+    fun isVanished(id: UUID): Boolean = entries[id]?.vanished == true
+
+    fun setVanished(id: UUID, vanished: Boolean) = update(id) {
+        val changed = it.vanished != vanished
+        it.vanished = vanished
+        changed
+    }
+
+    fun seen(id: UUID): SeenInfo? = entries[id]?.seen
+
+    fun recordSeen(id: UUID, info: SeenInfo): Boolean {
         val entry = entry(id)
-        if (entry.messagesDisabled == disabled) return
-        entry.messagesDisabled = disabled
+        val firstTime = entry.persistent && entry.seen == null
+        entry.seen = info
         markDirty(id, entry)
+        return firstTime
+    }
+
+    fun findByName(name: String): KnownPlayer? {
+        val loaded = entries.mapNotNull { (id, entry) ->
+            entry.seen?.takeIf { it.name.equals(name, ignoreCase = true) }?.let { KnownPlayer(id, it) }
+        }.maxByOrNull { it.seen.lastSeen }
+        if (loaded != null || !storage.lazy) return loaded
+        val stored = storage.findByName(name) ?: return null
+        return stored.record.seen?.let { KnownPlayer(stored.id, it) }
     }
 
     fun isIgnoring(id: UUID, other: UUID): Boolean = entries[id]?.ignored?.containsKey(other) == true
@@ -117,7 +151,7 @@ internal class PlayerDataService(
                     storage.save(changes)
                 } catch (e: Exception) {
                     dirty += ids
-                    warnThrottled("Could not save player data to ${storage.name}, will retry: ${e.message}")
+                    warnings.warn("Could not save player data to ${storage.name}, will retry: ${e.message}")
                     scheduleFlush(RETRY_DELAY_MILLIS)
                     return
                 }
@@ -136,6 +170,11 @@ internal class PlayerDataService(
         storage.close()
     }
 
+    private inline fun update(id: UUID, change: (Entry) -> Boolean) {
+        val entry = entry(id)
+        if (change(entry)) markDirty(id, entry)
+    }
+
     private fun entry(id: UUID) = entries.computeIfAbsent(id) { Entry(persistent = !storage.lazy) }
 
     private fun markDirty(id: UUID, entry: Entry) {
@@ -151,13 +190,6 @@ internal class PlayerDataService(
         saveTask?.cancel()
         saveDueAt = due
         saveTask = schedule(delayMillis) { flush() }
-    }
-
-    private fun warnThrottled(message: String) {
-        val time = now()
-        if (time - lastWarning < WARNING_INTERVAL_MILLIS) return
-        lastWarning = time
-        onError(message)
     }
 
     private companion object {

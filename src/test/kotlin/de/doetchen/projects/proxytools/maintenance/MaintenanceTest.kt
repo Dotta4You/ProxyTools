@@ -1,7 +1,6 @@
 package de.doetchen.projects.proxytools.maintenance
 
 import de.doetchen.projects.proxytools.core.Permissions
-import de.doetchen.projects.proxytools.core.PlatformPlayer
 import de.doetchen.projects.proxytools.core.ProxyToolsCore
 import de.doetchen.projects.proxytools.core.maintenance.TimerResult
 import de.doetchen.projects.proxytools.core.maintenance.ToggleResult
@@ -129,13 +128,8 @@ internal class MaintenanceTest : CoreTestBase() {
     @Test
     fun `canBypass fails closed if a permission check throws unexpectedly`() {
         val core = core()
-        val broken = object : PlatformPlayer {
-            override val uniqueId: UUID = UUID.randomUUID()
-            override val name = "Broken"
+        val broken = object : FakePlayer("Broken") {
             override fun hasPermission(permission: String): Boolean = error("boom")
-            override fun disconnect(message: String) = Unit
-            override fun sendMessage(message: String, openUrl: String?) = Unit
-            override fun redirectTo(serverName: String) = false
         }
         assertFalse(core.maintenance.canBypass(broken))
     }

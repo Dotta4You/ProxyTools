@@ -2,8 +2,20 @@ package de.doetchen.projects.proxytools.core.config
 
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 
-internal typealias MigrationStep = (MutableMap<String, Any?>) -> Unit
+internal class ConfigDocuments(private val documents: Map<String, MutableMap<String, Any?>>) {
+    operator fun get(file: String): MutableMap<String, Any?> = documents[file] ?: error("Unknown config file $file")
+
+    fun moveValue(fromFile: String, fromPath: String, toFile: String, toPath: String = fromPath) {
+        with(ConfigMigrator) {
+            val value = get(fromFile).removeValue(fromPath) ?: return
+            get(toFile).putValue(toPath, value)
+        }
+    }
+}
+
+internal typealias MigrationStep = (ConfigDocuments) -> Unit
 
 internal object ConfigMigrator {
     private val steps: List<MigrationStep> = emptyList()
@@ -12,20 +24,38 @@ internal object ConfigMigrator {
 
     private val VERSION_LINE = Regex("(?m)^config-version:.*$")
 
-    fun migrateInPlace(file: Path, steps: List<MigrationStep> = this.steps) {
-        if (Files.notExists(file)) return
-        @Suppress("UNCHECKED_CAST")
-        val root = runCatching { YamlFiles.read(file) }.getOrNull() as? MutableMap<String, Any?> ?: return
+    fun migrate(folder: Path, steps: List<MigrationStep> = this.steps) {
+        val general = folder.resolve(ConfigFiles.GENERAL)
+        if (Files.notExists(general)) return
+        val version = (runCatching { YamlFiles.read(general) }.getOrNull()?.get("config-version") as? Number)?.toInt() ?: 0
 
         val target = steps.size + 1
-        val version = (root["config-version"] as? Number)?.toInt() ?: 0
         if (version >= target) return
 
         val pending = steps.drop((version - 1).coerceAtLeast(0))
-        if (pending.isEmpty()) return stamp(file, target)
-        pending.forEach { it(root) }
-        root["config-version"] = target
-        YamlFiles.write(file, root)
+        if (pending.isEmpty()) return stamp(general, target)
+
+        backUp(folder, version)
+        val documents = ConfigFiles.ALL.associateWith { mutableValuesOf(folder, it) }
+        val before = ConfigFiles.ALL.associateWith { mutableValuesOf(folder, it) }
+        val view = ConfigDocuments(documents)
+        pending.forEach { it(view) }
+        view[ConfigFiles.GENERAL]["config-version"] = target
+        ConfigFiles.ALL.asReversed().forEach { file ->
+            if (documents.getValue(file) != before.getValue(file)) YamlFiles.write(folder.resolve(file), documents.getValue(file))
+        }
+    }
+
+    private fun mutableValuesOf(folder: Path, file: String): MutableMap<String, Any?> =
+        LinkedHashMap(YamlFiles.read(YamlConfig.ensureFile(folder, file)).orEmpty().entries.associate { it.key.toString() to it.value })
+
+    private fun backUp(folder: Path, version: Int) {
+        val backup = folder.resolve("backup/config-v$version")
+        ConfigFiles.ALL.map { it to folder.resolve(it) }.filter { Files.exists(it.second) }.forEach { (name, file) ->
+            val copy = backup.resolve(name)
+            Files.createDirectories(copy.parent)
+            Files.copy(file, copy, StandardCopyOption.REPLACE_EXISTING)
+        }
     }
 
     private fun stamp(file: Path, version: Int) {
@@ -35,9 +65,13 @@ internal object ConfigMigrator {
     }
 
     fun MutableMap<String, Any?>.moveValue(fromPath: String, toPath: String) {
-        val value = removeValue(fromPath) ?: return
-        val keys = toPath.split('.')
-        walk(keys.dropLast(1), createMissing = true)!![keys.last()] = value
+        putValue(toPath, removeValue(fromPath) ?: return)
+    }
+
+    fun MutableMap<String, Any?>.putValue(path: String, value: Any?) {
+        val keys = path.split('.')
+        val parent = walk(keys.dropLast(1), createMissing = true) ?: error("Cannot write $path, a value on the way is not a section")
+        parent[keys.last()] = value
     }
 
     fun MutableMap<String, Any?>.removeValue(path: String): Any? {

@@ -9,12 +9,5 @@ internal class HubService(private val core: ProxyToolsCore) {
 
     fun isHub(serverName: String?): Boolean = serverName != null && servers().any { it.equals(serverName, ignoreCase = true) }
 
-    fun target(): String? {
-        val available = servers().filter(core.platform::hasServer)
-        return if (core.config.string("hub.mode", "first") == "least-players") {
-            available.minByOrNull(core.platform::playerCount)
-        } else {
-            available.firstOrNull()
-        }
-    }
+    fun target(): String? = ServerPicker.pick(core.platform, servers(), core.config.string("hub.mode", ServerPicker.FIRST))
 }

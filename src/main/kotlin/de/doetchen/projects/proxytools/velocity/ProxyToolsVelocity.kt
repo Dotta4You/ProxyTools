@@ -26,6 +26,7 @@ import de.doetchen.projects.proxytools.core.Platform
 import de.doetchen.projects.proxytools.core.PlatformPlayer
 import de.doetchen.projects.proxytools.core.ProxyToolsCore
 import de.doetchen.projects.proxytools.core.ScheduledTask
+import de.doetchen.projects.proxytools.core.TitleTiming
 import de.doetchen.projects.proxytools.core.command.CommandSpec
 import de.doetchen.projects.proxytools.core.motd.FaviconConverter
 import de.doetchen.projects.proxytools.core.motd.MotdService
@@ -33,16 +34,20 @@ import de.doetchen.projects.proxytools.core.update.GitHubReleases
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.event.ClickEvent
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer
+import net.kyori.adventure.title.Title
+import org.bstats.charts.AdvancedPie
 import org.bstats.charts.SimplePie
 import org.bstats.velocity.Metrics
 import org.slf4j.Logger
 import java.io.ByteArrayInputStream
 import java.nio.file.Path
+import java.time.Duration
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import javax.imageio.ImageIO
 
 private const val BSTATS_PLUGIN_ID = 34377
+private const val TICK_MILLIS = 50L
 
 @Plugin(id = "proxytools", name = "ProxyTools")
 class ProxyToolsVelocity @Inject constructor(
@@ -66,6 +71,7 @@ class ProxyToolsVelocity @Inject constructor(
             if (core.metricsEnabled) {
                 val metrics = metricsFactory.make(this, BSTATS_PLUGIN_ID)
                 core.metricCharts.forEach { (id, value) -> metrics.addCustomChart(SimplePie(id, value)) }
+                core.metricModuleCharts.forEach { (id, value) -> metrics.addCustomChart(AdvancedPie(id, value)) }
             }
         } catch (e: Exception) {
             logger.error("ProxyTools failed to start, disabling", e)
@@ -111,6 +117,8 @@ private class VelocityPlatform(
 
     override fun findPlayer(name: String): PlatformPlayer? = server.getPlayer(name).map { VelocityPlayer(it, server) }.orElse(null)
     override fun findPlayer(id: UUID): PlatformPlayer? = server.getPlayer(id).map { VelocityPlayer(it, server) }.orElse(null)
+    override val serverNames: Collection<String> get() = server.allServers.map { it.serverInfo.name }
+
     override fun hasServer(name: String) = server.getServer(name).isPresent
     override fun playerCount(serverName: String) = server.getServer(serverName).map { it.playersConnected.size }.orElse(0)
 
@@ -127,10 +135,22 @@ private class VelocityPlatform(
 private class VelocityPlayer(private val player: Player, private val server: ProxyServer) : PlatformPlayer {
     override val uniqueId: UUID get() = player.uniqueId
     override val name: String get() = player.username
+    override val serverName: String? get() = player.currentServer.orElse(null)?.serverInfo?.name
 
     override fun hasPermission(permission: String) = player.hasPermission(permission)
     override fun disconnect(message: String) = player.disconnect(component(message))
     override fun sendMessage(message: String, openUrl: String?) = player.sendMessage(component(message, openUrl))
+
+    override fun sendTitle(title: String, subtitle: String, timing: TitleTiming) {
+        val times = Title.Times.times(
+            Duration.ofMillis(timing.fadeInTicks * TICK_MILLIS),
+            Duration.ofMillis(timing.stayTicks * TICK_MILLIS),
+            Duration.ofMillis(timing.fadeOutTicks * TICK_MILLIS),
+        )
+        player.showTitle(Title.title(component(title), component(subtitle), times))
+    }
+
+    override fun sendActionBar(message: String) = player.sendActionBar(component(message))
 
     override fun redirectTo(serverName: String): Boolean {
         val target = server.getServer(serverName).orElse(null) ?: return false

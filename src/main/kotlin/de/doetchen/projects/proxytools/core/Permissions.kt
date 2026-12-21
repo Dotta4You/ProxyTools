@@ -14,4 +14,10 @@ internal object Permissions {
     const val TEAMCHAT = "proxytools.teamchat"
     const val SOCIALSPY = "proxytools.socialspy"
     const val MSG_BYPASS = "proxytools.msg.bypass"
+    const val FIND = "proxytools.find"
+    const val SEEN = "proxytools.seen"
+    const val SEND = "proxytools.send"
+    const val LIST = "proxytools.list"
+    const val VANISH = "proxytools.vanish"
+    const val VANISH_SEE = "proxytools.vanish.see"
 }

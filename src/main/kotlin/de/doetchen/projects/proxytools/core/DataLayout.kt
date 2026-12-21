@@ -5,7 +5,6 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 internal class DataLayout(private val root: Path) {
-    val config: Path = root.resolve("config.yml")
     val icons: Path = root.resolve("icons")
     val maintenance: Path = root.resolve("data/maintenance.yml")
     val whitelist: Path = root.resolve("data/whitelist.yml")

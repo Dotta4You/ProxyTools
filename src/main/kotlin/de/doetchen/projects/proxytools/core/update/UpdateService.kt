@@ -4,6 +4,7 @@ import de.doetchen.projects.proxytools.core.Permissions
 import de.doetchen.projects.proxytools.core.PlatformPlayer
 import de.doetchen.projects.proxytools.core.ProxyToolsCore
 import de.doetchen.projects.proxytools.core.ScheduledTask
+import de.doetchen.projects.proxytools.core.webhook.WebhookEvent
 
 internal class UpdateService(private val core: ProxyToolsCore, private val source: ReleaseSource) {
     class Release(val tag: String, val version: Version) {
@@ -60,18 +61,15 @@ internal class UpdateService(private val core: ProxyToolsCore, private val sourc
         core.platform.runLater(JOIN_DELAY_MILLIS) {
             if (core.platform.now() - lastCheck >= STALE_AFTER_MILLIS) check()
             val release = available ?: return@runLater
-            core.platform.findPlayer(player.uniqueId)?.sendMessage(message(release), downloadUrl(release))
+            core.platform.findPlayer(player.uniqueId)?.sendMessage(message(release), release.url)
         }
     }
-
-    fun downloadUrl(release: Release): String =
-        core.config.string("update-checker.download-url").trim().ifEmpty { release.url }
 
     fun message(release: Release): String = core.message(
         "update-available",
         "current" to core.platform.pluginVersion,
         "latest" to release.tag,
-        "url" to downloadUrl(release),
+        "url" to release.url,
     )
 
     private fun schedule(delayMillis: Long, expectedGeneration: Int) {
@@ -94,6 +92,13 @@ internal class UpdateService(private val core: ProxyToolsCore, private val sourc
         if (newer != null && announcedTag != newer.tag) {
             announcedTag = newer.tag
             core.platform.info("A new ProxyTools version is available: ${newer.tag} (you have ${core.platform.pluginVersion}). ${newer.url}")
+            core.webhooks.send(
+                WebhookEvent.UPDATE,
+                "webhook-update",
+                "current" to core.platform.pluginVersion,
+                "latest" to newer.tag,
+                "url" to newer.url,
+            )
         }
         if (newer != null) Outcome.Available(newer) else Outcome.UpToDate
     } catch (e: Exception) {

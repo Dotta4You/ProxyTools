@@ -1,0 +1,29 @@
+# Chat features. Text: &a, &#RRGGBB, <gradient:#RRGGBB:#RRGGBB>..</gradient>, <rainbow>..</rainbow>
+
+msg: # /msg, /reply, /ignore, /msgtoggle & /socialspy
+  enabled: true
+
+teamchat: # /teamchat, /tc
+  enabled: true
+  alerts: true # show teammember joins and leaves
+
+announcements:
+  enabled: false
+  mode: sequential # sequential or random
+  interval-seconds: 300
+  prefix: "&8[&6Info&8] &f"
+  messages: # a nested list is one message over several lines
+    - "&eJoin our Discord: &bdiscord.example.com"
+    - "&eVote for the network and get rewards!"
+    - - "&eTwo lines in one message:"
+      - "&7shown one below the other"
+
+# Own commands, new ones need a proxy restart.
+# To use one: delete the line "info-commands: {}" below and remove the # from these lines.
+# info-commands:
+#   discord:
+#     aliases: [dc]
+#     text: ["&9Discord: &bdiscord.example.com"]
+#     url: https://discord.example.com # optional, makes it clickable
+#     permission: "" # optional
+info-commands: {}

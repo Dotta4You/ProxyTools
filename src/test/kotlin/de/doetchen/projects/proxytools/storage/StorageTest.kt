@@ -4,6 +4,7 @@ import de.doetchen.projects.proxytools.core.ProxyToolsCore
 import de.doetchen.projects.proxytools.core.storage.PlayerDataService
 import de.doetchen.projects.proxytools.core.storage.PlayerRecord
 import de.doetchen.projects.proxytools.core.storage.PlayerStorage
+import de.doetchen.projects.proxytools.core.storage.SeenInfo
 import de.doetchen.projects.proxytools.core.storage.SqlPlayerStorage
 import de.doetchen.projects.proxytools.core.storage.YamlPlayerStorage
 import de.doetchen.projects.proxytools.testing.CoreTestBase
@@ -253,5 +254,75 @@ internal class StorageTest : CoreTestBase() {
         core.shutdown()
         val restarted = ProxyToolsCore(platform, releases)
         assertEquals("survival", restarted.playerData.lastServer(id))
+    }
+
+    @Test
+    fun `seen and vanish data survive a save in yaml and in h2`() {
+        val seen = SeenInfo("Alex", 1234L, "survival")
+        val file = folder.resolve("data/seen.yml")
+        YamlPlayerStorage(file).save(mapOf(id to PlayerRecord(null, false, emptyMap(), seen, true)))
+        val yaml = YamlPlayerStorage(file).loadAll().getValue(id)
+        val h2 = h2Memory("seen-roundtrip")
+            .also { it.save(mapOf(id to PlayerRecord(null, false, emptyMap(), seen, true))) }
+            .load(id)!!
+
+        for (loaded in listOf(yaml, h2)) {
+            assertEquals("Alex", loaded.seen!!.name)
+            assertEquals(1234L, loaded.seen!!.lastSeen)
+            assertEquals("survival", loaded.seen!!.server)
+            assertTrue(loaded.vanished)
+        }
+    }
+
+    @Test
+    fun `sql storage finds the most recent player with a name, ignoring the case`() {
+        val storage = h2Memory("seen-search")
+        storage.save(mapOf(id to PlayerRecord(null, false, emptyMap(), SeenInfo("Alex", 100L, null))))
+        storage.save(mapOf(other to PlayerRecord(null, false, emptyMap(), SeenInfo("alex", 900L, "lobby"))))
+
+        assertEquals(other, storage.findByName("ALEX")?.id)
+        assertNull(storage.findByName("Nobody"))
+        assertNull(storage.load(id)!!.seen!!.server)
+    }
+
+    @Test
+    fun `an h2 table from an older version gets the new columns without losing data`() {
+        val url = "jdbc:h2:mem:legacy-table;DB_CLOSE_DELAY=-1"
+        org.h2.Driver().connect(url, java.util.Properties())!!.use { conn ->
+            conn.createStatement().use {
+                it.execute(
+                    "CREATE TABLE t_players (uuid CHAR(36) NOT NULL PRIMARY KEY, last_server VARCHAR(64) NULL, " +
+                        "messages_disabled BOOLEAN NOT NULL DEFAULT FALSE)",
+                )
+                it.execute("INSERT INTO t_players VALUES ('$id', 'lobby', TRUE)")
+            }
+        }
+
+        val storage = SqlPlayerStorage("legacy", "t_") { org.h2.Driver().connect(url, java.util.Properties()) }
+
+        val old = storage.load(id)!!
+        assertEquals("lobby", old.lastServer)
+        assertTrue(old.messagesDisabled)
+        assertNull(old.seen)
+        assertFalse(old.vanished)
+    }
+
+    @Test
+    fun `the data service reports a first join once and finds players by name in lazy and eager storage`() {
+        for (type in listOf("yaml", "h2")) {
+            val first = core("storage:\n  type: $type\n")
+            val player = UUID.randomUUID()
+            first.playerData.preload(player)
+            assertTrue(first.playerData.recordSeen(player, SeenInfo("Sam$type", 10L, "lobby")))
+            assertFalse(first.playerData.recordSeen(player, SeenInfo("Sam$type", 20L, "lobby")))
+            platform.advance(5_000)
+            first.shutdown()
+
+            val second = core("storage:\n  type: $type\n")
+            val found = second.playerData.findByName("sam$type")
+            assertEquals(player, found?.id)
+            assertEquals(20L, found?.seen?.lastSeen)
+            assertNull(second.playerData.findByName("nobody"))
+        }
     }
 }
